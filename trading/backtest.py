@@ -32,11 +32,9 @@ def calculate_strategy_returns(df, ticker_name):
     # Calculate price returns (percent change)
     df['price_return'] = df['closing_price'].pct_change()
     
-    # Calculate strategy returns (position * return)
-    # Use current period's position to determine current period's return
-    # When position = 1 (long): profit when price goes up
-    # When position = -1 (short): profit when price goes down
-    df['strategy_return'] = df['position'] * df['price_return']
+    # Lag position by 1 day so that a signal observed on day t
+    # only earns returns starting from day t+1, avoiding look-ahead bias.
+    df['strategy_return'] = df['position'].shift(1) * df['price_return']
     
     # Calculate cumulative returns
     # Fill NaN values with 0 for the first row (no previous price)
@@ -76,6 +74,46 @@ def get_sp500_data(start_date, end_date):
     sp500_df["sp500_cumulative_return"] = (1 + sp500_df["sp500_return"].fillna(0)).cumprod() - 1
 
     return sp500_df
+
+def upscale_to_daily(df, ticker):
+    """
+    Upscale quarterly signal data to daily frequency using daily prices
+    from Yahoo Finance. Positions are forward-filled between quarterly
+    signal dates.
+    """
+    df = df.copy()
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.sort_values('date').reset_index(drop=True)
+
+    start_date = df['date'].min()
+    end_date = df['date'].max()
+
+    daily_prices = yf.download(
+        ticker,
+        start=start_date,
+        end=end_date + pd.Timedelta(days=1),
+        progress=False,
+        auto_adjust=False,
+    )
+
+    close = daily_prices["Close"]
+    if isinstance(close, pd.DataFrame):
+        close = close.iloc[:, 0]
+
+    daily_df = close.rename("closing_price").reset_index()
+    daily_df = daily_df.rename(columns={"Date": "date"})
+    daily_df['date'] = pd.to_datetime(daily_df['date']).dt.tz_localize(None)
+
+    quarterly_positions = df[['date', 'position']].copy().sort_values('date')
+    daily_df = daily_df.sort_values('date')
+
+    # Use merge_asof so that quarterly signals falling on non-trading days
+    # (weekends / holidays) snap to the next available trading day.
+    daily_df = pd.merge_asof(daily_df, quarterly_positions, on='date', direction='backward')
+    daily_df['position'] = daily_df['position'].fillna(0)
+
+    return daily_df
+
 
 def plot_positions(df, ticker_name):
     """Plot the trading positions over time."""
@@ -117,11 +155,11 @@ def plot_performance_comparison(df, sp500_df, ticker_name):
     
     # Plot strategy returns
     ax1.plot(df['date_dt'], df['cumulative_strategy_return'] * 100, 
-            linewidth=2.5, label=f'{ticker_name} Strategy', marker='o', markersize=6)
+            linewidth=2.5, label=f'{ticker_name} Strategy')
     
     # Plot buy-and-hold returns
     ax1.plot(df['date_dt'], df['cumulative_market_return'] * 100, 
-            linewidth=2.5, label=f'{ticker_name} Buy & Hold', marker='s', markersize=6)
+            linewidth=2.5, label=f'{ticker_name} Buy & Hold')
     
     # Plot S&P 500 returns
     ax1.plot(sp500_df['date_dt'], sp500_df['sp500_cumulative_return'] * 100, 
