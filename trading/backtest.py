@@ -144,6 +144,9 @@ def plot_performance_comparison(df, sp500_df, ticker_name):
     ax1 = plt.subplot(1, 2, 1)  # Left plot: performance comparison
     ax2 = plt.subplot(1, 2, 2)  # Right plot: position over time
     
+    df = df.copy()
+    sp500_df = sp500_df.copy()
+
     df['date_dt'] = pd.to_datetime(df['date'])
     sp500_df['date_dt'] = pd.to_datetime(sp500_df['date'])
     
@@ -152,7 +155,25 @@ def plot_performance_comparison(df, sp500_df, ticker_name):
         raise ValueError(f"No data to plot for {ticker_name}")
     if len(sp500_df) == 0:
         raise ValueError(f"No S&P 500 data available for the date range")
-    
+
+    # Trim to first trade: hide the training/warm-up period where position is flat.
+    first_trade_idx = df[df['position'] != 0].index.min()
+    if pd.notna(first_trade_idx):
+        df = df.loc[first_trade_idx:].reset_index(drop=True)
+        first_trade_date = df['date_dt'].iloc[0]
+        sp500_df = sp500_df[sp500_df['date_dt'] >= first_trade_date].reset_index(drop=True)
+
+        # Re-baseline all three cumulative return series to 0 at the trim point.
+        for col, src_df in [
+            ('cumulative_strategy_return', df),
+            ('cumulative_market_return', df),
+        ]:
+            base = 1 + src_df[col].iloc[0]
+            df[col] = (1 + df[col]) / base - 1
+
+        sp500_base = 1 + sp500_df['sp500_cumulative_return'].iloc[0]
+        sp500_df['sp500_cumulative_return'] = (1 + sp500_df['sp500_cumulative_return']) / sp500_base - 1
+
     # Plot strategy returns
     ax1.plot(df['date_dt'], df['cumulative_strategy_return'] * 100, 
             linewidth=2.5, label=f'{ticker_name} Strategy')

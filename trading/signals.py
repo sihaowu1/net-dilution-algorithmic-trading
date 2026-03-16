@@ -1,4 +1,5 @@
 import pandas as pd
+import numpy as np
 
 def compute_ttm_sbc_and_repurchase(df: pd.DataFrame) -> pd.DataFrame:
     df = df.sort_values('date').reset_index(drop=True)
@@ -42,14 +43,50 @@ def zscore_normalize_net_dilution(df: pd.DataFrame) -> pd.DataFrame:
     
     return df
 
-def generate_signals(df: pd.DataFrame) -> pd.DataFrame:
+def generate_signals(df: pd.DataFrame, min_periods: int = 8) -> pd.DataFrame:
+    """
+    Assign positions using an expanding-window OLS regression.
+
+    At each quarter t we fit:
+        forward_return = alpha + beta * net_dilution
+    using only quarters 0..t-1 (no look-ahead).  The predicted return for
+    quarter t then determines direction:
+        predicted_return > 0  →  position = +1 (long)
+        predicted_return < 0  →  position = -1 (short)
+        insufficient history  →  position =  0 (flat)
+
+    ``closing_price`` is already the *next* quarter's price (shifted -1 in
+    make_dataset.ipynb), so pct_change() yields the realised forward return
+    used as the regression target.
+    """
     df = df.copy()
+    df = df.sort_values('date').reset_index(drop=True)
+
+    # Target: forward return implied by the pre-shifted closing_price column.
+    df['forward_return'] = df['closing_price'].pct_change()
+
+    df['predicted_return'] = np.nan
     df['position'] = 0
 
-    long_threshold  = 0.05
-    short_threshold = 0.25
+    for i in range(min_periods, len(df)):
+        past = df.iloc[:i].dropna(subset=['net_dilution', 'forward_return'])
+        if len(past) < min_periods:
+            continue
 
-    df.loc[df['net_dilution'].notna() & (df['normalized_net_dilution'] <= long_threshold), 'position'] = 1
-    df.loc[df['net_dilution'].notna() & (df['normalized_net_dilution'] >= short_threshold), 'position'] = -1
+        x_curr = df.loc[i, 'net_dilution']
+        if pd.isna(x_curr):
+            continue
+
+        X = past['net_dilution'].values
+        y = past['forward_return'].values
+
+        # OLS with intercept via least squares
+        A = np.column_stack([np.ones(len(X)), X])
+        coeffs, *_ = np.linalg.lstsq(A, y, rcond=None)
+        alpha, beta = coeffs
+
+        pred = alpha + beta * x_curr
+        df.loc[i, 'predicted_return'] = pred
+        df.loc[i, 'position'] = 1 if pred > 0 else -1
 
     return df

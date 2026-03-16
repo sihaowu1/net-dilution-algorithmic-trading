@@ -262,6 +262,14 @@ def get_diluted_shares_outstanding(
             if end is None or val is None:
                 continue
 
+            # Treat explicit zero share counts as missing; they often indicate
+            # incomplete tagging rather than an actual zero share count.
+            try:
+                if float(val) == 0.0:
+                    continue
+            except (TypeError, ValueError):
+                continue
+
             # Some dei facts may not have fp/form; be permissive for dei.
             # For us-gaap, it's often present; for dei, fp can be missing.
             if form and form not in allowed_forms:
@@ -292,5 +300,7 @@ def get_diluted_shares_outstanding(
 
     series = {end: v for end, (_, v) in best.items()}
     df = pd.DataFrame({"Shares Outstanding (Period-End)": series}).T
-    df = df.sort_index(axis=1, ascending=False).fillna(0)
+    # Leave missing values as NaN; downstream code can decide how to handle
+    # genuine \"no data\" cases instead of silently converting them to zero.
+    df = df.sort_index(axis=1, ascending=False)
     return df
