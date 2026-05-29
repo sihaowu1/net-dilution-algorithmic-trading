@@ -18,8 +18,6 @@ So, we hypothesize that a low net dilution means the price will increase, as a l
 
 We will only consider mid-cap tech companies. Large-cap have enough revenue to repurchase most shares, and small-cap heavily rely on SBC to invest revenue into the company's growth. 
 
-Backtests will be for individual stocks, from their IPO to 2025 Q4. This is preferable over choosing a period to backtest, as this strategy updates every quarter. Hence, we would have less data to confirm the strategy works. 
-
 ```math
 \text{Expected Net Dilution}
 =
@@ -27,7 +25,7 @@ Backtests will be for individual stocks, from their IPO to 2025 Q4. This is pref
 {\text{Market Cap at signal date}}
 ```
 
-The trading signal will be based on a trailing twelve month (TTM) of net dilution. 
+The trading signal will be based on a trailing twelve month (TTM) of net dilution. So, we will only include firms into the cross-section strategy after one year, since they won't have a TTM until then. 
 
 We choose to use a TTM because the market cap is calculated using the point-in-time diluted shares outstanding, which is in 10-K/10-Q fillings, released usually after the company's earnings date. By using the most recent 10-K/10-Q filling and the TTM, we can estimate the net dilution and hence long/short the stock on the earnings date when it is mispriced due to missing number of shares outstanding. 
 
@@ -42,13 +40,9 @@ Since every company is different, we will use z-score to normalize the net dilut
 \text{z} = \frac{\text{Expected Net Dilution} - \mu}{\sigma}
 ```
 
-This strategy will long for a z-score normalized net dilution smaller than 0.05, and short for values larger than 0.25. 
+This strategy will long the tercile with the least net dilution and long the tercile with the most net dilution. 
 
-We choose a long threshold of 0.05 as this includes companies that retain stocks that are meaningly non-dilutive. If we choose to exclude this, we would take a long threshold of -0.25, which is net dilution slightly lower than average. 
-
-We choose a short threshold of 0.25 as it is large enough to be considered slightly higher than average (i.e. a company repurchase very little or no any shares). 
-
-Having a deadzone between the long and short threshold may help the strategy avoid a period of uncertainty, which can reduce  transaction costs. 
+To make the strategy aware of the market's drift, we test on individual stocks to determine what is a good threshold for long and short. We find that a short threshold of 0.25 as it is large enough to be considered slightly higher than average (i.e. a company repurchase very little or no any shares). On the other hand, we use a long threshold of 0.05 as this includes companies that retain stocks that are meaningly non-dilutive. So, the long and short tercile must meet those requirements. 
 
 ## Backtesting
 The backtest will be done on:
@@ -84,33 +78,17 @@ The following steps were applied to the data:
 {\text{Market Cap}}
 ```
 4. Z-score normalize the expected net dilution. 
-5. Generate trading signals.
-```math
-\text{Position} =
-\begin{cases}
-\text{Long}, & \text{z-score normalized net dilution} \le 0.05 \\
-\text{Short}, & \text{z-score normalized net dilution} \ge 0.25
-\end{cases}
-```
-6. Plot strategy performance vs. single stock buy and hold vs. S&P500 buy and hold. 
+5. Sort all tickers by their z-scored net dilution.
+6. Backtest and plot results. 
 
 ## Results
-The graph belows represent the strategy's performance from their IPO to 2025 Q4. There are several elements on them:
-* Orange Line: buy and hold for that specific stock
-* Blue Line: our strategy (note: it is not visible when it coincides with the orange line)
-* Green Line: S&P500 buy and hold
-* Dotted Line: hold cash
-* Trade Indicators: indicates when our strategy will long or short the stock, same as the bar graph on the right
 
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/LYFT.png)
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/UBER.png)
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/SNOW.png)
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/CRM.png)
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/PINS.png)
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/SNAP.png)
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/MDB.png)
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/ROKU.png)
-![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/CFLT.png)
+![image](https://raw.githubusercontent.com/sihaowu1/net-dilution-algorithmic-trading/main/trading/charts/cross_section.png)
+
+* Yellow Line: equal weight buy-and-hold for stocks in cross-section portfolio
+* Blue Line: our strategy 
+* Green Line: S&P500 
+* Dotted Line: hold cash
 
 ## Analysis
 We observe that our strategy trades successfully. This means that the signal is relevant. However, our thresholds may need to be adjusted for better performance. 
