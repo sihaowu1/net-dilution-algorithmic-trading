@@ -1,0 +1,11 @@
+/.dist
+/data/__pycache__
+/data/.ipynb_checkpoints
+/data/prices
+/trading/__pycache__
+/trading/.ipynb_checkpoints
+.env
+__pycache__/
+.ipynb_checkpoints/
+/data/sec_edgar_config.py 
+/.dist
